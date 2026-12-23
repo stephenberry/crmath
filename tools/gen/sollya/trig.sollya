@@ -1,0 +1,97 @@
+// Tables and polynomials for crmath::f64's sine and cosine.
+//
+// Fast path: x = k pi/512 + r with |r| <= pi/1024 (slightly more, as k
+// comes from a rounded product), j = k mod 1024, and
+// sin(pi j/512 + r) = T[i] cos(r) + T[256 - i] sin(r) up to the quadrant
+// j >> 8, with T[i] = sin(pi i/512) and i = j mod 256.
+//
+// Accurate path: frac(x/(2 pi)) from the bits of 1/pi, then
+// x = n pi/32 + theta with 0 <= theta < pi/32, and the sine or cosine from the
+// anchors sin(pi j/32) and the series of sin(theta) and cos(theta), in fixed
+// point.
+
+execute("common.sollya");
+prec = 2100!;
+
+// 1/pi, in 64-bit words: word 0 is the integer part (0), word k holds the
+// fraction bits 2^-(64k - 63) .. 2^-(64k). The reductions read up to word 24.
+nw = 25;
+// Rounded down at 2000 bits, then truncated: exact unless 2^1536/pi were
+// within 2^-464 above an integer.
+v = floor(round(2^(64 * (nw - 1)) / pi, 2000, RD));
+begin_item("INV_PI", "u64", nw);
+doc("`1/pi` as a fixed-point number in 64-bit words, most significant first: word 0 is the");
+doc("integer part (0), and word `k` holds the fraction bits `2^-(64k - 63)` to `2^-(64k)`.");
+emit_u(0, "integer part");
+for k from 1 to nw - 1 do
+  emit_u(floor(v / 2^(64 * (nw - 1 - k))) - floor(v / 2^(64 * (nw - k))) * 2^64, "bits " @ (64 * k - 63) @ " to " @ (64 * k));
+end_item();
+
+prec = 600!;
+
+begin_item("SIN_T", "dd", 257);
+doc("`sin(pi i/512)` for `i` in `0..=256`, as a double-double `(hi, lo)`, `hi` rounded to");
+doc("nearest and `lo` the remainder rounded to nearest. The ends are exact (`0` and `1`).");
+for i from 0 to 256 do {
+  if (i == 0) then emit_dd(0, "i = " @ i)
+  else if (i == 256) then emit_dd(1, "i = " @ i)
+  else emit_dd(sin(pi * i / 512), "i = " @ i);
+};
+end_item();
+
+// Cody-Waite reduction of |x| < 2^20 in binary64: k = round(|x| RN(512/pi))
+// < 2^28, and r = ((|x| - k P1) - k P2) - k P3, where P1 and P2 have 25
+// significant bits, so that their products with k are exact.
+c = pi / 512;
+p1 = round(c, 25, RN);
+p2 = round(c - p1, 25, RN);
+p3 = round(c - p1 - p2, D, RN);
+begin_item("REDUCE", "f64", 4);
+doc("`[RN(512/pi), P1, P2, P3]`: `P1` and `P2` have 25 significant bits, so their products with");
+doc("an integer below 2^28 are exact, and `P1 + P2 + P3` is `pi/512` to within");
+doc("2^" @ ceil(log2(abs(c - p1 - p2 - p3)) * 100) / 100 @ " absolute; `|P2| < 2^" @ ceil(log2(abs(p2)) * 100) / 100 @ "` and `|P3| < 2^" @ ceil(log2(abs(p3)) * 100) / 100 @ "`.");
+emit_d(round(512 / pi, D, RN), "RN(512/pi)");
+emit_d(p1, "P1");
+emit_d(p2, "P2");
+emit_d(p3, "P3");
+end_item();
+
+begin_value("PI_512", "dd");
+doc("`pi/512` as a double-double `(hi, lo)`.");
+emit_dd(pi / 512, "pi/512");
+end_item();
+
+t = pi / 1024 * (1 + 2^-20);
+J = [2^-200; t];
+rdom = "`|r| <= pi/1024 (1 + 2^-20)`";
+
+sf = fpminimax(sin(x), [|3, 5, 7|], [|D...|], J, relative, floating, x);
+begin_item("SIN_FAST", "f64", 3);
+doc("Coefficients `s3, s5, s7` of `r + s3 r^3 + s5 r^5 + s7 r^7 ~ sin(r)` on " @ rdom @ ".");
+doc("Relative error at most 2^" @ err_log2(sf, sin(x), J) @ " (Sollya `supnorm`).");
+for i from 1 to 3 do emit_d(coeff(sf, 2 * i + 1), "s" @ (2 * i + 1));
+end_item();
+
+cf = fpminimax(cos(x), [|2, 4, 6|], [|D...|], J, relative, floating, 1);
+begin_item("COS_FAST", "f64", 3);
+doc("Coefficients `c2, c4, c6` of `1 + c2 r^2 + c4 r^4 + c6 r^6 ~ cos(r)` on " @ rdom @ ".");
+doc("Relative error at most 2^" @ err_log2(cf, cos(x), J) @ " (Sollya `supnorm`).");
+for i from 1 to 3 do emit_d(coeff(cf, 2 * i), "c" @ (2 * i));
+end_item();
+
+begin_item("SIN_ANCHOR_FIX", "fx6", 17);
+doc("`sin(pi j/32)` for `j` in `0..=16`, rounded down to a multiple of 2^-382 (exact at the");
+doc("ends, 0 and 1).");
+for j from 0 to 16 do {
+  if (j == 0) then emit_fx6(0, "j = " @ j)
+  else if (j == 16) then emit_fx6(1, "j = " @ j)
+  else emit_fx6(sin(pi * j / 32), "j = " @ j);
+};
+end_item();
+
+begin_value("PI_32_FIX", "fx6");
+doc("`pi/32`, rounded down to a multiple of 2^-382.");
+emit_fx6(pi / 32, "pi/32");
+end_item();
+
+quit;

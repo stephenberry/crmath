@@ -1,0 +1,10 @@
+[package]
+name = "crmath-gen"
+description = "Regenerates crmath's tables and polynomial coefficients from Sollya scripts."
+version = "0.0.0"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]

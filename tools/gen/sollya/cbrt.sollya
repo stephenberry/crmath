@@ -1,0 +1,36 @@
+// Tables and polynomial for crmath::f64::cbrt, which shares the reduction of
+// log_reduction.sollya and the factors R1 and R2 of log2.sollya's tables.
+//
+// |x| = 2^e m with m in [1, 2), e = 3q + r with r in 0..3, and m R1 R2 = 1 + z
+// exactly, so cbrt(|x|) = 2^q 2^(r/3) R1^(-1/3) R2^(-1/3) (1 + z)^(1/3).
+
+execute("common.sollya");
+execute("log_reduction.sollya");
+
+begin_item("CBRT_T1", "dd", 195);
+doc("For `r` in `0..3` and `i1` in `0..=64`, at index `65 r + i1`: `2^(r/3) R1^(-1/3)` as a");
+doc("double-double, `hi` rounded to nearest and `lo` the remainder rounded to nearest; `R1` is that");
+doc("of `log2::T1`. The values lie in `[1, 2]`.");
+for r from 0 to 2 do
+  for i from 0 to 64 do emit_dd(2^(r/3) * r1(i)^(-1/3), "r = " @ r @ ", i1 = " @ i);
+end_item();
+
+begin_item("CBRT_T2", "dd", jmax - jmin + 1);
+doc("For `i2` in `I2_MIN..=" @ jmax @ "`: `R2^(-1/3)` as a double-double like [`CBRT_T1`]; `R2` is that");
+doc("of `log2::T2`.");
+for j from jmin to jmax do emit_dd(r2(j)^(-1/3), "i2 = " @ j);
+end_item();
+
+// 1 + c1 z + ... + c4 z^4 ~ (1 + z)^(1/3) on the range of z. Degree 3 reaches
+// only 2^-57.88, and degree 5 no better than degree 4 (2^-69.65), as rounding
+// the coefficients to doubles dominates.
+f = (1 + x)^(1/3);
+p = fpminimax(f, [|1, 2, 3, 4|], [|D...|], I, relative, floating, 1);
+begin_item("P_CBRT", "f64", 4);
+doc("Coefficients `c1..=c4` of `1 + c1 z + ... + c4 z^4 ~ (1 + z)^(1/3)` on the range of `z`, within");
+doc("`[-2^" @ ceil(log2(-zmin) * 100) / 100 @ ", 2^" @ ceil(log2(zmax) * 100) / 100 @ "]`. Relative error at most 2^" @ err_log2(p, f, I) @ " (Sollya");
+doc("`supnorm`).");
+for i from 1 to 4 do emit_d(coeff(p, i), "c" @ i);
+end_item();
+
+quit;

@@ -1,0 +1,146 @@
+// Tables and polynomials for crmath::f32's inverse trigonometric functions.
+//
+// asin(a) for 0 <= |a| <= 1/2 is a + a z P(z) with z = a^2. asin and acos
+// reduce every argument to that range: |x| <= 1/2 directly, and above with
+// asin(|x|) = pi/2 - 2 asin(s), s = sqrt((1 - |x|)/2).
+//
+// atan(x) = atan(a) + atan(t) with t = (x - a)/(1 + a x), for an anchor `a`
+// near x taken from a table indexed by the leading bits of |x|: a = k/16 or
+// a = 16/k (a = inf for k = 0), with the sign of x.
+
+execute("common.sollya");
+prec = 600!;
+
+// ---------------------------------------------------------------------------
+// asin
+
+J = [2^-200; 1/2];
+pa = fpminimax(asin(x), [|3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23|], [|D...|], J, relative, floating, x);
+begin_item("ASIN_FAST", "f64", 11);
+doc("Coefficients `p0` to `p10` of `a (1 + z (p0 + p1 z + ... + p10 z^10)) ~ asin(a)`, `z = a^2`,");
+doc("on `|a| <= 1/2`. Relative error at most 2^" @ err_log2(pa, asin(x), J) @ " (Sollya `supnorm`).");
+for i from 0 to 10 do emit_d(coeff(pa, 2 * i + 3), "p" @ i);
+end_item();
+
+// ---------------------------------------------------------------------------
+// atan: the anchors
+
+// Anchor number b = k + 17 side, for k in 0..=16: side 0 is a = k/16, side 1
+// is a = 16/k (a = inf for k = 0). For x > 0 and either side,
+// t = (x - a)/(1 + a x) = (p x - q)/(q x + p) with (p, q) = (1, k/16) on side 0
+// and (k/16, 1) on side 1, and atan(a) = atan(k/16) or pi/2 - atan(k/16).
+procedure tval(xx, k, side) {
+  var c, r;
+  c = k / 16;
+  if (side == 0) then r = (xx - c) / (1 + c * xx)
+  else r = (c * xx - 1) / (xx + c);
+  return r;
+};
+
+procedure base(k, side) {
+  var r;
+  if (side == 0) then r = atan(k / 16)
+  else r = pi / 2 - atan(k / 16);
+  return r;
+};
+
+// One cell per 1/32 of each binade of |x| from 2^-6 to 2^5, and one for
+// everything from 2^5 up. Each takes the anchor that minimizes the largest
+// |t| over the cell (t increases with x, so its extremes are at the ends),
+// among those whose p x - q and q x + p are exact for every f32 in the cell:
+// side 0 below 2, side 1 from 1/2.
+cells = [||];
+tmax = 1/32;
+cancel = 1;
+for e from -6 to 4 do {
+  for i from 0 to 31 do {
+    lo = 2^e * (1 + i / 32);
+    hi = 2^e * (1 + (i + 1) / 32);
+    best = -1;
+    bestm = 1;
+    for side from 0 to 1 do {
+      for k from 0 to 16 do {
+        if ((side == 0 && hi <= 2) || (side == 1 && lo >= 1/2)) then {
+          m = max(abs(tval(lo, k, side)), abs(tval(hi, k, side)));
+          if (m < bestm) then {
+            bestm = m;
+            best = k + 17 * side;
+          };
+        };
+      };
+    };
+    cells = cells :. best;
+    if (bestm > tmax) then tmax = bestm;
+    // Cancellation in atan(a) + atan(t), worst at the cell's low end.
+    bk = best - 17 * floor(best / 17);
+    bs = floor(best / 17);
+    tl = tval(lo, bk, bs);
+    if (tl < 0) then {
+      f = (abs(base(bk, bs)) + abs(atan(tl))) / atan(lo);
+      if (f > cancel) then cancel = f;
+    };
+  };
+};
+cells = cells :. 17;
+
+begin_item("ATAN_CELL", "u8", 353);
+doc("The anchor number `b = k + 17 side` for each cell of `|x|`: cell `i < 352` is");
+doc("`2^(e - 6) (1 + j/32) <= |x| < 2^(e - 6) (1 + (j + 1)/32)` with `i = 32 e + j`, below which");
+doc("cell 0 also serves, and cell 352 is `|x| >= 2^5`. Side 0 is the anchor `k/16`, side 1 the");
+doc("anchor `16/k` (`inf` for `k = 0`). Over every cell, `|t| <= " @ round(tmax, 24, RU) @ "`, under");
+doc("2^" @ ceil(log2(tmax) * 1000) / 1000 @ ", and the sum `atan(a) + atan(t)` cancels by a factor under " @ ceil(cancel * 1000) / 1000 @ ".");
+for i from 0 to 352 do emit_u(cells[i], "cell " @ i);
+end_item();
+
+// Signed anchors: entry b + 34 is entry b for -x.
+begin_item("ATAN_P", "f64", 68);
+doc("`p` for anchor `b`, and at `b + 34` for negative `x`: `t = (p x - q)/(q x + p)`.");
+for s from 0 to 1 do {
+  for b from 0 to 33 do {
+    k = b - 17 * floor(b / 17);
+    if (b < 17) then v = 1 else v = (1 - 2 * s) * k / 16;
+    emit_d(v, "b = " @ (b + 34 * s));
+  };
+};
+end_item();
+
+begin_item("ATAN_Q", "f64", 68);
+doc("`q` for anchor `b`, and at `b + 34` for negative `x`; see [`ATAN_P`].");
+for s from 0 to 1 do {
+  for b from 0 to 33 do {
+    k = b - 17 * floor(b / 17);
+    if (b < 17) then v = (1 - 2 * s) * k / 16 else v = 1;
+    emit_d(v, "b = " @ (b + 34 * s));
+  };
+};
+end_item();
+
+begin_item("ATAN_BASE", "f64", 68);
+doc("`RN(atan(a))` for anchor `b`, and at `b + 34` its negative, the anchor for negative `x`.");
+for s from 0 to 1 do {
+  for b from 0 to 33 do {
+    k = b - 17 * floor(b / 17);
+    v = (1 - 2 * s) * base(k, floor(b / 17));
+    emit_d(round(v, D, RN), "b = " @ (b + 34 * s));
+  };
+};
+end_item();
+
+T = tmax * (1 + 2^-20);
+K = [2^-200; T];
+pt = fpminimax(atan(x), [|3, 5, 7, 9|], [|D...|], K, relative, floating, x);
+begin_item("ATAN_FAST", "f64", 4);
+doc("Coefficients `q0` to `q3` of `t (1 + z (q0 + q1 z + q2 z^2 + q3 z^3)) ~ atan(t)`, `z = t^2`,");
+doc("on `|t| <= " @ round(T, 24, RU) @ "`. Relative error at most 2^" @ err_log2(pt, atan(x), K) @ " (Sollya `supnorm`).");
+for i from 0 to 3 do emit_d(coeff(pt, 2 * i + 3), "q" @ i);
+end_item();
+
+// ---------------------------------------------------------------------------
+// The pi forms
+
+begin_value("INV_PI", "dd");
+doc("`1/pi` as a double-double `(hi, lo)`.");
+emit_dd(1 / pi, "1/pi");
+end_item();
+
+quit;

@@ -1,0 +1,54 @@
+// Polynomials and constants for crmath::f32::pow.
+//
+// The fast path computes log2(x) = E + L[i] + log2(1 + z) with log2f's
+// reduction (logtab.sollya) and tables, as a double-double: the leading term
+// c1 z of log2(1 + z) is split as C1_A z + C1_B z, where C1_A has 13
+// significant bits, so C1_A z is exact (z has at most 40 significant bits),
+// and the rest, C1_B z + z^2 Q(z), is small. Then 2^t, for t = y log2(x), uses
+// exp2f's table of 2^(i/64) and a polynomial on a range of z slightly wider
+// than [-1/128, 1/128], since t's low word joins z after the reduction.
+//
+// The accurate path works in fixed point (see `common/fixed_math.rs`), with
+// the constants of `fixed.sollya`.
+
+execute("common.sollya");
+
+execute("logtab.sollya");
+
+// ---------------------------------------------------------------------------
+// Fast path: log2(1 + z)
+
+c1 = 1 / log(2);
+c1a = round(c1, 13, RN);
+c1b = round(c1 - c1a, D, RN);
+
+begin_value("C1_A", "f64");
+doc("`1/ln(2)` rounded to 13 significant bits, so that `C1_A z` is exact for every reduced `z`.");
+emit_d(c1a, "C1_A");
+end_item();
+
+begin_value("C1_B", "f64");
+doc("`1/ln(2) - C1_A`, rounded to nearest.");
+emit_d(c1b, "C1_B");
+end_item();
+
+// C1_A z + C1_B z + z^2 (c2 + ... + c7 z^5) ~ log2(1 + z).
+pl = fpminimax(log2(1 + x), [|2, 3, 4, 5, 6, 7|], [|D...|], I, relative, floating, (c1a + c1b) * x);
+begin_item("LOG_Q", "f64", 6);
+doc("Coefficients `c2..=c7` of `(C1_A + C1_B) z + c2 z^2 + ... + c7 z^7 ~ log2(1 + z)` on");
+doc("`[" @ zmin @ ", " @ zmax @ "]`. Relative error at most 2^" @ err_log2(pl, log2(1 + x), I) @ " (Sollya `supnorm`).");
+for i from 2 to 7 do emit_d(coeff(pl, i), "c" @ i);
+end_item();
+
+// ---------------------------------------------------------------------------
+// Fast path: 2^z
+
+J = [-1/128 - 2^-20; 1/128 + 2^-20];
+pe = fpminimax(2^x, 4, [|1, D...|], J, relative, floating);
+begin_item("EXP_P", "f64", 4);
+doc("Coefficients `c1..=c4` of `1 + c1 z + ... + c4 z^4 ~ 2^z` on `[-1/128 - 2^-20, 1/128 + 2^-20]`.");
+doc("Relative error at most 2^" @ err_log2(pe, 2^x, J) @ " (Sollya `supnorm`).");
+for i from 1 to 4 do emit_d(coeff(pe, i), "c" @ i);
+end_item();
+
+quit;

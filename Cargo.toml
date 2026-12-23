@@ -1,0 +1,16 @@
+[workspace]
+resolver = "3"
+members = ["crates/crmath", "crates/verify", "crates/digest", "crates/bench", "tools/gen"]
+# `verify` links MPFR and GMP, and `gen` runs Sollya, so a bare `cargo build` or
+# `cargo test` covers only the library and the tools that need nothing but Rust.
+default-members = ["crates/crmath", "crates/digest"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.96"
+license = "MIT OR Apache-2.0"
+authors = ["Stephen Berry"]
+repository = "https://github.com/stephenberry/crmath"
+
+[profile.release]
+debug = "line-tables-only"

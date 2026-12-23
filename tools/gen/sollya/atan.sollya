@@ -1,0 +1,64 @@
+// Tables and polynomial for crmath::f64's arctangent and atan_pi.
+//
+// Fast path: for 2^-7 <= |x| < 2^9, the anchor a is the centre of the cell
+// of |x| (its exponent and four leading fraction bits), and
+// atan(|x|) = atan(a) + atan(h) with h = (|x| - a)/(1 + |x| a), so that
+// |h| < 2^-6. Below 2^-7, h = |x|; from 2^9 on, atan(|x|) = pi/2 - atan(h)
+// with h = 1/|x|. In every case atan(h) = h + h^3 Q(h^2).
+
+execute("common.sollya");
+prec = 600!;
+
+begin_item("ATAN_T", "dd", 256);
+doc("`atan(a)` for the anchors `a = 2^e (1 + (m + 1/2)/16)`, `e` in `-7..9` and `m` in `0..16`, at");
+doc("index `16 (e + 7) + m`, as a double-double `(hi, lo)`, `hi` rounded to nearest and `lo` the");
+doc("remainder rounded to nearest.");
+for e from -7 to 8 do {
+  for m from 0 to 15 do emit_dd(atan(2^e * (1 + (m + 1/2) / 16)), "a = 2^" @ e @ " * " @ (16 + m + 1/2) @ "/16");
+};
+end_item();
+
+// The largest |h| over the cells, at either end of each: h is monotonic in
+// |x| on a cell.
+hmax = 0;
+for e from -7 to 8 do {
+  for m from 0 to 15 do {
+    lo = 2^e * (1 + m / 16);
+    hi = 2^e * (1 + (m + 1) / 16);
+    a = 2^e * (1 + (m + 1/2) / 16);
+    h1 = (a - lo) / (1 + lo * a);
+    h2 = (hi - a) / (1 + hi * a);
+    if (h1 > hmax) then hmax = h1;
+    if (h2 > hmax) then hmax = h2;
+  };
+};
+if (hmax >= 2^-6) then print("error: the cells' |h| reaches 2^-6:", hmax);
+
+// Q*(z) = (atan(sqrt z) - sqrt z)/z^(3/2) = sum_n (-1)^n z^(n-1)/(2n + 1),
+// n >= 1, from its series: for z <= 2^-12, the 60 terms below leave out
+// under 2^-725.
+qs = 0;
+for n from 1 to 60 do qs = qs + (-1)^n * x^(n - 1) / (2 * n + 1);
+Z = [0; 2^-12];
+q = fpminimax(qs, 3, [|D...|], Z, relative, floating);
+qerr = supnorm(q, qs, Z, absolute, 2^-20);
+begin_item("ATAN_POLY", "f64", 4);
+doc("Coefficients `q0..q3` of `Q(z) = q0 + q1 z + q2 z^2 + q3 z^3 ~ Q*(z)`, with");
+doc("`atan(h) = h + h^3 Q*(h^2)`, on `0 <= z <= 2^-12`. `|Q - Q*|` is at most");
+doc("2^" @ ceil(log2(sup(qerr)) * 100) / 100 @ " (Sollya `supnorm`), so `h + h^3 Q(h^2)` is within");
+doc("2^" @ ceil(log2(sup(qerr) * 2^-12 / (1 - 2^-12 / 3)) * 100) / 100 @ " of `atan(h)`, relative, for `|h| <= 2^-6`. The cells' `|h|` is at most");
+doc("2^" @ ceil(log2(hmax) * 1000) / 1000 @ ".");
+for i from 0 to 3 do emit_d(coeff(q, i), "q" @ i);
+end_item();
+
+begin_value("HALF_PI", "dd");
+doc("`pi/2` as a double-double `(hi, lo)`.");
+emit_dd(pi / 2, "pi/2");
+end_item();
+
+begin_value("INV_PI", "dd");
+doc("`1/pi` as a double-double `(hi, lo)`, for `atan_pi`.");
+emit_dd(1 / pi, "1/pi");
+end_item();
+
+quit;

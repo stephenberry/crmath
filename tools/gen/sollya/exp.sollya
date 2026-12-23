@@ -1,0 +1,78 @@
+// Reduction constants and polynomials for crmath::f64::exp, exp10 and
+// exp_m1, which share the tables of exp2.sollya.
+//
+// For b = e or 10: t = round(4096 x log2(b)), z = x - t log_b(2)/4096 by
+// Cody-Waite, with log_b(2)/4096 = C.hi + C.lo and C.hi short enough that
+// t C.hi is exact for |t| < 2^23. Then b^x = 2^(t/4096) b^z, with 2^(t/4096)
+// from the tables of exp2 and b^z = 1 + z p(z), p of degree 3. The structure
+// follows CORE-MATH's exp and exp10 (Sibidanov).
+
+execute("common.sollya");
+
+// |z| <= (1/2 + 2^-29) log_b(2)/4096: t is the nearest integer to a value
+// within 2^-29 of 4096 x log2(b), for |x| below the overflow thresholds.
+procedure zrange(c) {
+  var m;
+  m = c / 2 * (1 + 2^-28);
+  return [-m; m];
+};
+
+procedure emit_reduction(sname, cname, scale, c, sdesc, cdesc) {
+  var s, ch, cl;
+  s = round(scale, D, RN);
+  ch = round(c, 30, RN);
+  cl = round(c - ch, D, RN);
+  begin_value(sname, "f64");
+  doc("`" @ sdesc @ "` rounded to nearest, which scales `x` to the reduction's index.");
+  emit_d(s, sname);
+  end_item();
+  begin_value(cname @ "_HI", "f64");
+  doc("`" @ cdesc @ "` rounded to 30 significant bits, so that `t " @ cname @ "_HI` is exact");
+  doc("for any integer `|t| < 2^23`.");
+  emit_d(ch, cname @ "_HI");
+  end_item();
+  begin_value(cname @ "_LO", "f64");
+  doc("`" @ cdesc @ " - " @ cname @ "_HI`, rounded to nearest; the sum is within");
+  doc("2^" @ ceil(log2(abs(c - ch - cl)) * 100) / 100 @ " of `" @ cdesc @ "`.");
+  emit_d(cl, cname @ "_LO");
+  end_item();
+};
+
+emit_reduction("SCALE_E", "LN2_4096", 2^12 / log(2), log(2) / 2^12, "4096/ln(2)", "ln(2)/4096");
+emit_reduction("SCALE_10", "LOG10_2_4096", 2^12 * log2(10), log10(2) / 2^12, "4096 log2(10)", "log10(2)/4096");
+
+// e^z ~ 1 + z p(z) with p = c1 + c2 z + c3 z^2 + c4 z^3, c1 = 1 and c2 = 1/2.
+I = zrange(log(2) / 2^12);
+pe = fpminimax(exp(x), [|3, 4|], [|D, D|], I, relative, floating, 1 + x + x^2/2);
+begin_item("P_EXP", "f64", 4);
+doc("Coefficients `c1..=c4` of `1 + c1 z + ... + c4 z^4 ~ e^z`, with `c1 = 1` and `c2 = 1/2`,");
+doc("on `[-2^" @ ceil(log2(sup(I)) * 100) / 100 @ ", 2^" @ ceil(log2(sup(I)) * 100) / 100 @ "]`. Relative error at most 2^" @ err_log2(pe, exp(x), I));
+doc("(Sollya `supnorm`).");
+emit_d(1, "c1");
+emit_d(1/2, "c2");
+for i from 3 to 4 do emit_d(coeff(pe, i), "c" @ i);
+end_item();
+
+// e^z - 1 ~ z + z^2 (c2 + c3 z + c4 z^2 + c5 z^3) for exp_m1, with c2 = 1/2
+// and the Taylor coefficients rounded to nearest: on this symmetric range
+// fpminimax finds no degree-5 polynomial (its system is singular), and the
+// Taylor polynomial is accurate enough, as supnorm certifies.
+pm = x + x^2/2 + round(1/6, D, RN) * x^3 + round(1/24, D, RN) * x^4 + round(1/120, D, RN) * x^5;
+begin_item("P_EXP_M1", "f64", 4);
+doc("Coefficients `c2..=c5` of `z + c2 z^2 + ... + c5 z^5 ~ e^z - 1`, Taylor's rounded to nearest,");
+doc("on `[-2^" @ ceil(log2(sup(I)) * 100) / 100 @ ", 2^" @ ceil(log2(sup(I)) * 100) / 100 @ "]`. Relative error at most 2^" @ err_log2(pm, expm1(x), I));
+doc("(Sollya `supnorm`).");
+emit_d(1/2, "c2");
+for i from 3 to 5 do emit_d(coeff(pm, i), "c" @ i);
+end_item();
+
+J = zrange(log10(2) / 2^12);
+p10 = fpminimax(10^x, [|1, 2, 3, 4|], [|D...|], J, relative, floating, 1);
+begin_item("P_EXP10", "f64", 4);
+doc("Coefficients `c1..=c4` of `1 + c1 z + ... + c4 z^4 ~ 10^z` on");
+doc("`[-2^" @ ceil(log2(sup(J)) * 100) / 100 @ ", 2^" @ ceil(log2(sup(J)) * 100) / 100 @ "]`. Relative error at most 2^" @ err_log2(p10, 10^x, J));
+doc("(Sollya `supnorm`), mostly from rounding `c1 ~ ln(10)`.");
+for i from 1 to 4 do emit_d(coeff(p10, i), "c" @ i);
+end_item();
+
+quit;

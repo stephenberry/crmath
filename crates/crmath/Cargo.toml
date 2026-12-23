@@ -1,0 +1,28 @@
+[package]
+name = "crmath"
+version = "1.0.0"
+description = "Correctly rounded f32 and f64 math in pure Rust: the same bits on every target, forever."
+readme = "../../README.md"
+keywords = ["math", "libm", "correctly-rounded", "deterministic", "no_std"]
+categories = ["mathematics", "no-std", "no-std::no-alloc"]
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+documentation = "https://docs.rs/crmath"
+
+[dependencies]
+
+[lints.rust]
+# Denied, not forbidden, so that `common/hw.rs`, the one audited module of
+# hardware intrinsics, can allow it. Nothing else may use `unsafe`.
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+panic = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+arithmetic_side_effects = "deny"
+undocumented_unsafe_blocks = "deny"

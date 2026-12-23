@@ -1,0 +1,65 @@
+// Polynomials for crmath::f32::sinh, cosh and tanh.
+//
+// They reduce |x| like exp: |x| = k ln 2/64 + z with k = round(|x| * 64 / ln 2),
+// using REDUCE from expf.sollya and the table 2^(i/64) from exp2f.sollya, so
+// |z| <= ln 2/128 (slightly more, as k comes from a rounded product). Then
+// sinh(|x|) = sinh(k C) cosh(z) + cosh(k C) sinh(z), and cosh likewise, with
+// sinh(k C) and cosh(k C) from 2^(k/64) and 2^(-k/64). The polynomials
+// approximate sinh(z) and cosh(z) with relative error, so k = 0, where sinh's
+// result is sinh(z) itself, loses nothing to cancellation.
+
+execute("common.sollya");
+
+L = log(2)/64;
+I = [-L/2 * (1 + 2^-20); L/2 * (1 + 2^-20)];
+
+// Fast path: z + s3 z^3 + s5 z^5 and 1 + c2 z^2 + c4 z^4.
+sf = fpminimax(sinh(x), [|1, 3, 5|], [|1, D...|], I, relative, floating);
+if (coeff(sf, 1) != 1) then print("error: the fast sinh polynomial's z coefficient is not 1");
+begin_item("SINH_FAST", "f64", 2);
+doc("Coefficients `s3, s5` of `z + s3 z^3 + s5 z^5 ~ sinh(z)` on `|z| <= C/2 (1 + 2^-20)`,");
+doc("`C = ln(2)/64`. Relative error at most 2^" @ err_log2(sf, sinh(x), I) @ " (Sollya `supnorm`).");
+emit_d(coeff(sf, 3), "s3");
+emit_d(coeff(sf, 5), "s5");
+end_item();
+
+cf = fpminimax(cosh(x), [|0, 2, 4|], [|1, D...|], I, relative, floating);
+if (coeff(cf, 0) != 1) then print("error: the fast cosh polynomial's constant is not 1");
+begin_item("COSH_FAST", "f64", 2);
+doc("Coefficients `c2, c4` of `1 + c2 z^2 + c4 z^4 ~ cosh(z)` on `|z| <= C/2 (1 + 2^-20)`.");
+doc("Relative error at most 2^" @ err_log2(cf, cosh(x), I) @ " (Sollya `supnorm`).");
+emit_d(coeff(cf, 2), "c2");
+emit_d(coeff(cf, 4), "c4");
+end_item();
+
+// Accurate path: z + s3 z^3 + ... + s9 z^9 and 1 + c2 z^2 + ... + c8 z^8, the
+// first two coefficients of each double-double.
+sa = fpminimax(sinh(x), [|1, 3, 5, 7, 9|], [|1, DD, DD, D...|], I, relative, floating);
+if (coeff(sa, 1) != 1) then print("error: the accurate sinh polynomial's z coefficient is not 1");
+begin_item("SINH_ACC_DD", "dd", 2);
+doc("Coefficients `s3, s5` of `z + s3 z^3 + ... + s9 z^9 ~ sinh(z)` on `|z| <= C/2 (1 + 2^-20)`,");
+doc("as double-doubles. Relative error at most 2^" @ err_log2(sa, sinh(x), I) @ " (Sollya `supnorm`).");
+emit_dd(coeff(sa, 3), "s3");
+emit_dd(coeff(sa, 5), "s5");
+end_item();
+begin_item("SINH_ACC", "f64", 2);
+doc("Coefficients `s7, s9` of the accurate `sinh` polynomial, see [`SINH_ACC_DD`].");
+emit_d(coeff(sa, 7), "s7");
+emit_d(coeff(sa, 9), "s9");
+end_item();
+
+ca = fpminimax(cosh(x), [|0, 2, 4, 6, 8|], [|1, DD, DD, D...|], I, relative, floating);
+if (coeff(ca, 0) != 1) then print("error: the accurate cosh polynomial's constant is not 1");
+begin_item("COSH_ACC_DD", "dd", 2);
+doc("Coefficients `c2, c4` of `1 + c2 z^2 + ... + c8 z^8 ~ cosh(z)` on `|z| <= C/2 (1 + 2^-20)`,");
+doc("as double-doubles. Relative error at most 2^" @ err_log2(ca, cosh(x), I) @ " (Sollya `supnorm`).");
+emit_dd(coeff(ca, 2), "c2");
+emit_dd(coeff(ca, 4), "c4");
+end_item();
+begin_item("COSH_ACC", "f64", 2);
+doc("Coefficients `c6, c8` of the accurate `cosh` polynomial, see [`COSH_ACC_DD`].");
+emit_d(coeff(ca, 6), "c6");
+emit_d(coeff(ca, 8), "c8");
+end_item();
+
+quit;

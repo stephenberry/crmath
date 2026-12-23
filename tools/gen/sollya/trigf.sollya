@@ -1,0 +1,101 @@
+// Tables and polynomials for crmath::f32's trigonometric functions.
+//
+// sin(x) = sin(pi j/32 + t) with j = round(32 x/pi) mod 64 and |t| <= pi/64
+// (slightly more, as t comes from a rounded product), and
+// sin(pi j/32 + t) = S[j] cos(t) + S[j + 16] sin(t), where S[i] = sin(pi i/32).
+// cos and tan use the same table with the index moved by 16.
+
+execute("common.sollya");
+prec = 600!;
+
+// 1/pi, in 64-bit words: word 0 is the integer part (0), word k holds the
+// fraction bits 2^-(64k - 63) .. 2^-(64k).
+nw = 8;
+// Rounded down at 1000 bits, then truncated: exact unless 2^448/pi were within
+// 2^-552 above an integer.
+v = floor(round(2^(64 * (nw - 1)) / pi, 1000, RD));
+begin_item("INV_PI", "u64", nw);
+doc("`1/pi` as a fixed-point number in 64-bit words, most significant first: word 0 is the");
+doc("integer part (0), and word `k` holds the fraction bits `2^-(64k - 63)` to `2^-(64k)`.");
+emit_u(0, "integer part");
+for k from 1 to nw - 1 do
+  emit_u(floor(v / 2^(64 * (nw - 1 - k))) - floor(v / 2^(64 * (nw - k))) * 2^64, "bits " @ (64 * k - 63) @ " to " @ (64 * k));
+end_item();
+
+begin_item("SIN", "dd", 64);
+doc("`sin(pi i/32)` for `i` in `0..64`, as a double-double `(hi, lo)`. The entries at multiples");
+doc("of 16 are exact (`0`, `1`, `0`, `-1`), and `SIN[i + 32] = -SIN[i]` exactly.");
+for i from 0 to 63 do {
+  if (i == 0 || i == 32) then emit_dd(0, "i = " @ i)
+  else if (i == 16) then emit_dd(1, "i = " @ i)
+  else if (i == 48) then emit_dd(-1, "i = " @ i)
+  else emit_dd(sin(pi * i / 32), "i = " @ i);
+};
+end_item();
+
+// Reduction of moderate arguments in binary64: u = 32 |x|/pi as
+// (|x| C1 - k) + |x| C2 + |x| C3, where C1 and C2 have 29 significant bits so
+// that their products with a 24-bit |x| are exact.
+c = 32/pi;
+c1 = round(c, 29, RN);
+c2 = round(c - c1, 29, RN);
+c3 = round(c - c1 - c2, D, RN);
+begin_item("REDUCE", "f64", 5);
+doc("`[RN(C), C1, C2, C3, RN(C3 RN(pi/32))]` for `C = 32/pi`: `C1` and `C2` have 29 significant");
+doc("bits, so their products with an `f32` are exact, and `C1 + C2 + C3` is `C` to within");
+doc("2^" @ ceil(log2(abs(c - c1 - c2 - c3) / c) * 100) / 100 @ " relative.");
+emit_d(round(c, D, RN), "RN(C)");
+emit_d(c1, "C1");
+emit_d(c2, "C2");
+emit_d(c3, "C3");
+emit_d(round(c3 * round(pi/32, D, RN), D, RN), "C3 RN(pi/32)");
+end_item();
+
+begin_value("PI", "dd");
+doc("`pi` as a double-double `(hi, lo)`.");
+emit_dd(pi, "pi");
+end_item();
+
+t = pi/64 * (1 + 2^-20);
+J = [2^-200; t];
+tdom = "`|t| <= pi/64 (1 + 2^-20)`";
+
+// Fast path: sin(t) ~ t + s3 t^3 + s5 t^5 + s7 t^7, cos(t) ~ 1 + c2 t^2 + c4 t^4 + c6 t^6.
+sf = fpminimax(sin(x), [|3, 5, 7|], [|D...|], J, relative, floating, x);
+begin_item("SIN_FAST", "f64", 3);
+doc("Coefficients `s3, s5, s7` of `t + s3 t^3 + s5 t^5 + s7 t^7 ~ sin(t)` on " @ tdom @ ".");
+doc("Relative error at most 2^" @ err_log2(sf, sin(x), J) @ " (Sollya `supnorm`).");
+for i from 1 to 3 do emit_d(coeff(sf, 2 * i + 1), "s" @ (2 * i + 1));
+end_item();
+
+cf = fpminimax(cos(x), [|2, 4, 6|], [|D...|], J, relative, floating, 1);
+begin_item("COS_FAST", "f64", 3);
+doc("Coefficients `c2, c4, c6` of `1 + c2 t^2 + c4 t^4 + c6 t^6 ~ cos(t)` on " @ tdom @ ".");
+doc("Relative error at most 2^" @ err_log2(cf, cos(x), J) @ " (Sollya `supnorm`).");
+for i from 1 to 3 do emit_d(coeff(cf, 2 * i), "c" @ (2 * i));
+end_item();
+
+// Accurate path: degree 13 for sin and 12 for cos, the first three coefficients double-double.
+sa = fpminimax(sin(x), [|3, 5, 7, 9, 11, 13|], [|DD, DD, DD, D...|], J, relative, floating, x);
+begin_item("SIN_ACC_DD", "dd", 3);
+doc("Coefficients `s3, s5, s7` of `t + s3 t^3 + ... + s13 t^13 ~ sin(t)` on " @ tdom @ ",");
+doc("as double-doubles. Relative error at most 2^" @ err_log2(sa, sin(x), J) @ " (Sollya `supnorm`).");
+for i from 1 to 3 do emit_dd(coeff(sa, 2 * i + 1), "s" @ (2 * i + 1));
+end_item();
+begin_item("SIN_ACC", "f64", 3);
+doc("Coefficients `s9, s11, s13` of the accurate polynomial, see [`SIN_ACC_DD`].");
+for i from 4 to 6 do emit_d(coeff(sa, 2 * i + 1), "s" @ (2 * i + 1));
+end_item();
+
+ca = fpminimax(cos(x), [|2, 4, 6, 8, 10, 12|], [|DD, DD, DD, D...|], J, relative, floating, 1);
+begin_item("COS_ACC_DD", "dd", 3);
+doc("Coefficients `c2, c4, c6` of `1 + c2 t^2 + ... + c12 t^12 ~ cos(t)` on " @ tdom @ ",");
+doc("as double-doubles. Relative error at most 2^" @ err_log2(ca, cos(x), J) @ " (Sollya `supnorm`).");
+for i from 1 to 3 do emit_dd(coeff(ca, 2 * i), "c" @ (2 * i));
+end_item();
+begin_item("COS_ACC", "f64", 3);
+doc("Coefficients `c8, c10, c12` of the accurate polynomial, see [`COS_ACC_DD`].");
+for i from 4 to 6 do emit_d(coeff(ca, 2 * i), "c" @ (2 * i));
+end_item();
+
+quit;

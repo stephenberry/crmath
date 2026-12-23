@@ -1,0 +1,87 @@
+// Tables, constants and polynomials for crmath::f64::ln and log10, which
+// share the reduction of log_reduction.sollya, and the factors R1 and R2 of
+// log2.sollya's tables.
+//
+// log_b(x) = E log_b(2) + L1[i1] + L2[i2] + log_b(1 + z) with L = -log_b(R),
+// less log_b(2) from the split on. log_b(2) is split like the tables, with a
+// high part on the grid 2^-42, so that E C.hi + L1.hi + L2.hi is exact.
+
+execute("common.sollya");
+execute("log_reduction.sollya");
+
+procedure emit_base(prefix, lb, what) {
+  var c, ch, cl, i, j, l;
+  c = lb(2);
+  ch = nearestint(c * 2^42) / 2^42;
+  cl = round(c - ch, D, RN);
+
+  begin_item(prefix @ "_T1", "f64x2", 65);
+  doc("For `i1` in `0..=64`: `(L1.hi, L1.lo)` with `L1 = -" @ what @ "(R1)`, less `" @ what @ "(2)` from");
+  doc("`SPLIT` on, as `L1.hi` on the grid 2^-42 and the remainder `L1.lo` rounded to nearest;");
+  doc("`R1` is that of `log2::T1`.");
+  for i from 0 to 64 do {
+    l = -lb(r1(i));
+    if (i >= split) then l = l - c;
+    emit_l(l, "i1 = " @ i);
+  };
+  end_item();
+
+  begin_item(prefix @ "_T2", "f64x2", jmax - jmin + 1);
+  doc("For `i2` in `I2_MIN..=" @ jmax @ "`: `(L2.hi, L2.lo)` with `L2 = -" @ what @ "(R2)`, split like");
+  doc("`L1`; `R2` is that of `log2::T2`.");
+  for j from jmin to jmax do emit_l(-lb(r2(j)), "i2 = " @ j);
+  end_item();
+
+  begin_value(prefix @ "_2_HI", "f64");
+  doc("`" @ what @ "(2)` on the grid 2^-42, so that `E " @ prefix @ "_2_HI` is exact for `|E| <= 1075`.");
+  emit_d(ch, prefix @ "_2_HI");
+  end_item();
+
+  begin_value(prefix @ "_2_LO", "f64");
+  doc("`" @ what @ "(2) - " @ prefix @ "_2_HI`, rounded to nearest; the sum is within 2^" @ ceil(log2(abs(c - ch - cl)) * 100) / 100 @ " of");
+  doc("`" @ what @ "(2)`.");
+  emit_d(cl, prefix @ "_2_LO");
+  end_item();
+};
+
+procedure lnb(v) { return log(v); };
+procedure log10b(v) { return log10(v); };
+
+emit_base("LN", lnb, "ln");
+
+// z + c2 z^2 + ... + c6 z^6 ~ ln(1 + z), on the range of z that ln_1p's
+// reduction reaches, which contains ln's.
+p = fpminimax(log(1 + x), [|2, 3, 4, 5, 6|], [|D...|], I1P, relative, floating, x);
+begin_item("Q_LN", "f64", 5);
+doc("Coefficients `c2..=c6` of `z + c2 z^2 + ... + c6 z^6 ~ ln(1 + z)` on the range of `z` for");
+doc("`ln` and `ln_1p`, within `[-2^" @ ceil(log2(-inf(I1P)) * 100) / 100 @ ", 2^" @ ceil(log2(sup(I1P)) * 100) / 100 @ "]`. Relative error at most");
+doc("2^" @ err_log2(p, log(1 + x), I1P) @ " (Sollya `supnorm`).");
+for i from 2 to 6 do emit_d(coeff(p, i), "c" @ i);
+end_item();
+
+emit_base("LOG10", log10b, "log10");
+
+c1 = 1 / log(10);
+k1h = round(c1, 26, RN);
+k1l = round(c1 - k1h, D, RN);
+
+begin_value("K10_HI", "f64");
+doc("`1/ln(10)` rounded to 26 significant bits, so that splitting it for an exact product");
+doc("leaves no low half.");
+emit_d(k1h, "K10_HI");
+end_item();
+
+begin_value("K10_LO", "f64");
+doc("`1/ln(10) - K10_HI`, rounded to nearest; the sum is within 2^" @ ceil(log2(abs(c1 - k1h - k1l) / c1) * 100) / 100 @ " of `1/ln(10)`,");
+doc("relative.");
+emit_d(k1l, "K10_LO");
+end_item();
+
+q = fpminimax(log10(1 + x), [|2, 3, 4, 5, 6|], [|D...|], I, relative, floating, (k1h + k1l) * x);
+begin_item("Q_LOG10", "f64", 5);
+doc("Coefficients `c2..=c6` of `(K10_HI + K10_LO) z + c2 z^2 + ... + c6 z^6 ~ log10(1 + z)` on");
+doc("the range of `z`. Relative error at most 2^" @ err_log2(q, log10(1 + x), I) @ " (Sollya `supnorm`).");
+for i from 2 to 6 do emit_d(coeff(q, i), "c" @ i);
+end_item();
+
+quit;

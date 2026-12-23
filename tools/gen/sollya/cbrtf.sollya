@@ -1,0 +1,43 @@
+// Tables and polynomials for crmath::f32::cbrt.
+//
+// |x| = 2^(3q + r) * m with r in {0, 1, 2} and m in [1, 2). With the reduction
+// of logtab.sollya, z = m * R[i] - 1 is exact and
+// cbrt(|x|) = 2^q * CR[r] * CI[i] * (1 + z)^(1/3),
+// with CR[r] = 2^(r/3) and CI[i] = R[i]^(-1/3).
+
+execute("common.sollya");
+execute("logtab.sollya");
+
+f = (1 + x)^(1/3);
+
+begin_item("CR", "dd", 3);
+doc("`2^(r/3)` for `r` in `0..3`, as a double-double `(hi, lo)`.");
+for r from 0 to 2 do emit_dd(2^(r/3), "2^(" @ r @ "/3)");
+end_item();
+
+begin_item("CI", "dd", n);
+doc("`R[i]^(-1/3)`, the cube root of `1/R[i]`, as a double-double `(hi, lo)`.");
+for i from 0 to n - 1 do emit_dd((1/rtab(i))^(1/3), "i = " @ i);
+end_item();
+
+// Fast path: 1 + c1 z + ... + c5 z^5.
+pf = fpminimax(f, 5, [|1, D...|], I, relative, floating);
+begin_item("P_FAST", "f64", 5);
+doc("Coefficients `c1..=c5` of `1 + c1 z + ... + c5 z^5 ~ (1 + z)^(1/3)` on the range of `z`.");
+doc("Relative error at most 2^" @ err_log2(pf, f, I) @ " (Sollya `supnorm`).");
+for i from 1 to 5 do emit_d(coeff(pf, i), "c" @ i);
+end_item();
+
+// Accurate path: 1 + c1 z + ... + c10 z^10, c1..c3 double-double.
+pa = fpminimax(f, 10, [|1, DD, DD, DD, D...|], I, relative, floating);
+begin_item("P_ACC_DD", "dd", 3);
+doc("Coefficients `c1..=c3` of `1 + c1 z + ... + c10 z^10 ~ (1 + z)^(1/3)` on the range of `z`,");
+doc("as double-doubles. Relative error at most 2^" @ err_log2(pa, f, I) @ " (Sollya `supnorm`).");
+for i from 1 to 3 do emit_dd(coeff(pa, i), "c" @ i);
+end_item();
+begin_item("P_ACC", "f64", 7);
+doc("Coefficients `c4..=c10` of the accurate polynomial, see [`P_ACC_DD`].");
+for i from 4 to 10 do emit_d(coeff(pa, i), "c" @ i);
+end_item();
+
+quit;

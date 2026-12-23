@@ -1,0 +1,30 @@
+// Tables and polynomial for crmath::f64::exp2.
+//
+// exp2(x) = 2^e * 2^(i0/64) * 2^(i1/4096) * 2^z with k = round(4096 x),
+// e = k >> 12, i0 = (k >> 6) & 63, i1 = k & 63, and z = x - k/4096, so
+// |z| <= 2^-13. The structure follows CORE-MATH's exp2 (Sibidanov).
+
+execute("common.sollya");
+
+I = [-2^-13; 2^-13];
+
+begin_item("T0", "dd", 64);
+doc("`2^(i/64)` for `i` in `0..64`, as a double-double `(hi, lo)`: `hi` is the value");
+doc("rounded to nearest and `lo` the remainder rounded to nearest.");
+for i from 0 to 63 do emit_dd(2^(i/64), "2^(" @ i @ "/64)");
+end_item();
+
+begin_item("T1", "dd", 64);
+doc("`2^(i/4096)` for `i` in `0..64`, as a double-double like [`T0`].");
+for i from 0 to 63 do emit_dd(2^(i/4096), "2^(" @ i @ "/4096)");
+end_item();
+
+// Fast path: 1 + c1 z + ... + c4 z^4.
+pf = fpminimax(2^x, 4, [|1, D...|], I, relative, floating);
+begin_item("P_FAST", "f64", 4);
+doc("Coefficients `c1..=c4` of `1 + c1 z + ... + c4 z^4 ~ 2^z` on `[-2^-13, 2^-13]`.");
+doc("Relative error at most 2^" @ err_log2(pf, 2^x, I) @ " (Sollya `supnorm`).");
+for i from 1 to 4 do emit_d(coeff(pf, i), "c" @ i);
+end_item();
+
+quit;

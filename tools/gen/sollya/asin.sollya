@@ -1,0 +1,71 @@
+// Tables for crmath::f64's arcsine and arccosine.
+//
+// Fast path: F(t) = asin(sqrt t)/sqrt t on 0 <= t <= 1/4, with t = x^2 for
+// |x| <= 1/2 and t = (1 - |x|)/2 above, where asin(|x|) = pi/2 - 2 asin(y),
+// y = sqrt t. With j = round(128 t) and d = t - j/128, |d| <= 2^-8,
+// F(t) = F(j/128) + d (c1 + d Q(d)), Q of degree 5.
+//
+// Accurate path: the anchors j pi/32, j = 0..16, chosen by comparing |x|
+// with sin((j - 1/2) pi/32).
+
+execute("common.sollya");
+prec = 600!;
+
+F = asin(sqrt(x))/sqrt(x);
+// The interval of d for row j, widened by 2^-50 relative for the rounding
+// of d (d = RN(dh + tl), within 2^-53 |d|). An end at d = 0 (rows 0 and 32)
+// is moved to 2^-600, as Remez fails on an interval ending at a zero of the
+// error function.
+procedure interval(j) {
+  var tj, lo, hi;
+  tj = j / 128;
+  lo = max(tj - 2^-8, 0) - tj;
+  hi = min(tj + 2^-8, 1/4) - tj;
+  if (lo == 0) then lo = 2^-600;
+  if (hi == 0) then hi = 2^-600;
+  return [lo * (1 + 2^-50); hi * (1 + 2^-50)];
+};
+
+worst = 0;
+qmax = 0;
+c1max = 0;
+begin_item("ASIN_T", "f64[10]", 33);
+doc("Row `j` of `F(j/128 + d) ~ F_j + d (c1 + d (c2 + c3 d + ... + c7 d^5))`, with");
+doc("`F(t) = asin(sqrt t)/sqrt t`, for `j` in `0..=32` and `|d| <= 2^-8` (within `[0, 1/4]`): `[F_j.hi,");
+doc("F_j.lo, c1.hi, c1.lo, c2, ..., c7]`, `F_j` and `c1` as double-doubles. `F_j` is rounded to");
+doc("nearest as a double-double; `c1` to `c7` come from Sollya's `fpminimax` (absolute error).");
+for j from 0 to 32 do {
+  tj = j / 128;
+  I = interval(j);
+  if (j == 0) then Fj = 1 else Fj = F(tj);
+  fh = round(Fj, D, RN);
+  fl = round(Fj - fh, D, RN);
+  g = F(tj + x) - (fh + fl);
+  if (j == 0) then g = F(x) - 1;
+  p = fpminimax(g, [|1, 2, 3, 4, 5, 6, 7|], [|DD, D...|], I, absolute, floating);
+  if (p == error) then print("error: fpminimax failed for row", j);
+  e = supnorm(p, g, I, absolute, 2^-20);
+  if (e == error) then print("error: supnorm failed for row", j);
+  if (sup(e) > worst) then worst = sup(e);
+  c1 = coeff(p, 1);
+  c1h = round(c1, D, RN);
+  c1l = c1 - c1h;
+  if (c1l != round(c1l, D, RN)) then print("error: c1 is not a double-double");
+  if (abs(c1) > c1max) then c1max = abs(c1);
+  q = coeff(p, 2) + coeff(p, 3) * x + coeff(p, 4) * x^2 + coeff(p, 5) * x^3 + coeff(p, 6) * x^4 + coeff(p, 7) * x^5;
+  qm = sup(abs(evaluate(q, I)));
+  if (qm > qmax) then qmax = qm;
+  print(dbits(fh), dbits(fl), dbits(c1h), dbits(c1l), dbits(coeff(p, 2)), dbits(coeff(p, 3)),
+        dbits(coeff(p, 4)), dbits(coeff(p, 5)), dbits(coeff(p, 6)), dbits(coeff(p, 7)), "#", "j = " @ j);
+};
+doc("Over every row, `|F_j + d (c1 + d Q(d)) - F(j/128 + d)|` is at most 2^" @ ceil(log2(worst) * 100) / 100);
+doc("(Sollya `supnorm`, with `F_j` as stored), `|c1| <= 2^" @ ceil(log2(c1max) * 100) / 100 @ "` and `|Q(d)| <= 2^" @ ceil(log2(qmax) * 100) / 100 @ "`.");
+end_item();
+
+begin_item("ASIN_SPLIT", "f64", 16);
+doc("`RN(sin((j - 1/2) pi/32))` for `j` in `1..=16`, at index `j - 1`: the accurate path's anchor");
+doc("for `|x|` is `j pi/32` with `j` the number of these at most `|x|`.");
+for j from 1 to 16 do emit_d(round(sin((j - 1/2) * pi / 32), D, RN), "j = " @ j);
+end_item();
+
+quit;

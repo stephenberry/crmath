@@ -1,0 +1,57 @@
+// Tables and polynomial for crmath::f64::log2.
+//
+// log2(x) = E + L1[i1] + L2[i2] + log2(1 + z), with the reduction of
+// log_reduction.sollya and L = -log2(R).
+
+execute("common.sollya");
+execute("log_reduction.sollya");
+
+print("scalar SPLIT usize", split);
+doc("The first index `i1` whose cell lies above `sqrt(2)`: from it on, the exponent is");
+doc("taken as `e + 1` and the table value carries the `-1`.");
+
+begin_item("T1", "f64x3", 65);
+doc("For `i1` in `0..=64`: `(R1, L1.hi, L1.lo)` with `R1 ~ 1/(1 + i1/64)` a multiple of 2^-9");
+doc("(exactly 1 and 1/2 at the ends) and `L1 = -log2(R1)`, less 1 from [`SPLIT`] on, as");
+doc("`L1.hi` on the grid 2^-42 and the remainder `L1.lo` rounded to nearest.");
+for i from 0 to 64 do {
+  l = -log2(r1(i));
+  if (i >= split) then l = l - 1;
+  emit_rl(r1(i), l, "i1 = " @ i);
+};
+end_item();
+
+print("scalar I2_MIN i64", jmin);
+doc("The least second index `i2`; `T2[i2 - I2_MIN]` is its entry.");
+
+begin_item("T2", "f64x3", jmax - jmin + 1);
+doc("For `i2` in `I2_MIN..=" @ jmax @ "`: `(R2, L2.hi, L2.lo)` with `R2 ~ 1/(1 + i2/4096)` a");
+doc("multiple of 2^-14 (exactly 1 for `i2 = 0`) and `L2 = -log2(R2)`, split like `L1`.");
+for j from jmin to jmax do emit_rl(r2(j), -log2(r2(j)), "i2 = " @ j);
+end_item();
+
+c1 = 1 / log(2);
+k1h = round(c1, 26, RN);
+k1l = round(c1 - k1h, D, RN);
+
+begin_value("K1_HI", "f64");
+doc("`1/ln(2)` rounded to 26 significant bits, so that splitting it for an exact product");
+doc("leaves no low half.");
+emit_d(k1h, "K1_HI");
+end_item();
+
+begin_value("K1_LO", "f64");
+doc("`1/ln(2) - K1_HI`, rounded to nearest; the sum is within 2^" @ ceil(log2(abs(c1 - k1h - k1l) / c1) * 100) / 100 @ " of `1/ln(2)`, relative.");
+emit_d(k1l, "K1_LO");
+end_item();
+
+// (K1_HI + K1_LO) z + c2 z^2 + ... + c6 z^6 ~ log2(1 + z).
+p = fpminimax(log2(1 + x), [|2, 3, 4, 5, 6|], [|D...|], I, relative, floating, (k1h + k1l) * x);
+begin_item("Q", "f64", 5);
+doc("Coefficients `c2..=c6` of `(K1_HI + K1_LO) z + c2 z^2 + ... + c6 z^6 ~ log2(1 + z)` on");
+doc("the range of `z`, within `[-2^" @ ceil(log2(-zmin) * 100) / 100 @ ", 2^" @ ceil(log2(zmax) * 100) / 100 @ "]`. Relative error at most");
+doc("2^" @ err_log2(p, log2(1 + x), I) @ " (Sollya `supnorm`).");
+for i from 2 to 6 do emit_d(coeff(p, i), "c" @ i);
+end_item();
+
+quit;

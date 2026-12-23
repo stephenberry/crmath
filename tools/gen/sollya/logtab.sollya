@@ -1,0 +1,29 @@
+// The reduction shared by crmath's f32 logarithms (log2f, lnf, log10f).
+//
+// x = 2^e * m with m in [1, 2). The top 7 bits of m's fraction give the index
+// i, and R[i] ~ 1/m is chosen so that z = m * R[i] - 1 is exact in binary64
+// and small. For i >= split, the exponent is taken as E = e + 1 and the table
+// value carries the -1 (or -log_b 2), which keeps the table values small, so
+// for x just below 1 (e = -1, m near 2) the integer part cancels exactly
+// instead of losing bits. Defines n, split, rtab(i) and the range I of z.
+
+n = 128;
+split = 53;  // 1 + 53/128 = 1.4140625 just below sqrt(2)
+
+procedure rtab(i) {
+  var r;
+  if (i == 0) then r = 1
+  else if (i == n - 1) then r = 1/2
+  else r = nearestint(1/(1 + (i + 1/2)/n) * 2^24) / 2^24;
+  return r;
+};
+
+// The exact range of z over every input m = 1 + j 2^-23 in each subinterval.
+zmin = 0;
+zmax = 0;
+for i from 0 to n - 1 do {
+  r = rtab(i);
+  zmin = min(zmin, (1 + i/n) * r - 1);
+  zmax = max(zmax, (1 + (i + 1)/n - 2^-23) * r - 1);
+};
+I = [zmin; zmax];

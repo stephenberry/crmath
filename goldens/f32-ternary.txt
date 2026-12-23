@@ -1,0 +1,7 @@
+# Output digests of crmath's functions; see crates/digest.
+# Regenerate with `cargo run --release -p crmath-digest -- --write [--sample]`
+# only after the change behind them has been verified against MPFR.
+f32::mul_add all e0ce8323e027c139
+f32::mul_add sample 4181c2da34711063
+f32::mul_add_const all e0ce8323e027c139
+f32::mul_add_const sample 4181c2da34711063

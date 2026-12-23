@@ -1,0 +1,46 @@
+// Tables and polynomials for crmath::f32::exp.
+//
+// exp(x) = 2^e * 2^(i/64) * e^z with k = round(x * 64 / ln 2), e = k >> 6,
+// i = k & 63, and z = x - k * ln 2/64, so |z| <= ln 2/128 (slightly more, as
+// k comes from a rounded product). The table 2^(i/64) is exp2f's T.
+
+execute("common.sollya");
+
+L = log(2)/64;
+I = [-L/2 * (1 + 2^-20); L/2 * (1 + 2^-20)];
+
+// Cody-Waite: HI has 39 significant bits, so k * HI is exact for |k| < 2^14.
+c_hi = round(L, 39, RN);
+c_mid = round(L - c_hi, D, RN);
+c_lo = round(L - c_hi - c_mid, D, RN);
+begin_item("REDUCE", "f64", 4);
+doc("`[RN(1/C), C_HI, C_MID, C_LO]` for `C = ln(2)/64`: `C_HI` has 39 significant bits, so");
+doc("`k * C_HI` is exact for `|k| < 2^14`, and `C_HI + C_MID + C_LO` is `C` to within");
+doc("2^" @ ceil(log2(abs(L - c_hi - c_mid - c_lo) / L) * 100) / 100 @ " relative.");
+emit_d(round(1/L, D, RN), "1/C");
+emit_d(c_hi, "C_HI");
+emit_d(c_mid, "C_MID");
+emit_d(c_lo, "C_LO");
+end_item();
+
+// Fast path: 1 + c1 z + ... + c4 z^4.
+pf = fpminimax(exp(x), 4, [|1, D...|], I, relative, floating);
+begin_item("P_FAST", "f64", 4);
+doc("Coefficients `c1..=c4` of `1 + c1 z + ... + c4 z^4 ~ e^z` on `|z| <= C/2 (1 + 2^-20)`.");
+doc("Relative error at most 2^" @ err_log2(pf, exp(x), I) @ " (Sollya `supnorm`).");
+for i from 1 to 4 do emit_d(coeff(pf, i), "c" @ i);
+end_item();
+
+// Accurate path: 1 + c1 z + ... + c8 z^8, c1..c3 double-double.
+pa = fpminimax(exp(x), 8, [|1, DD, DD, DD, D...|], I, relative, floating);
+begin_item("P_ACC_DD", "dd", 3);
+doc("Coefficients `c1..=c3` of `1 + c1 z + ... + c8 z^8 ~ e^z` on `|z| <= C/2 (1 + 2^-20)`,");
+doc("as double-doubles. Relative error at most 2^" @ err_log2(pa, exp(x), I) @ " (Sollya `supnorm`).");
+for i from 1 to 3 do emit_dd(coeff(pa, i), "c" @ i);
+end_item();
+begin_item("P_ACC", "f64", 5);
+doc("Coefficients `c4..=c8` of the accurate polynomial, see [`P_ACC_DD`].");
+for i from 4 to 8 do emit_d(coeff(pa, i), "c" @ i);
+end_item();
+
+quit;

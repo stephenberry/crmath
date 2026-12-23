@@ -1,0 +1,59 @@
+// Fixed-point constants for the accurate paths (`common/fixed_math.rs`):
+// ln(m) from the anchors k/16 and the series of atanh, e^g from the anchors
+// j/16 and the series of exp, and atan(t) from the anchors k/16 and the
+// series of atan; the constants that change the base of an exponential or a
+// logarithm; and pi.
+
+execute("common.sollya");
+
+begin_item("LN_ANCHOR_FIX", "fx6", 17);
+doc("`ln(k/16)` for `k` in `16..=32`, rounded down to a multiple of 2^-382.");
+for k from 16 to 32 do emit_fx6(log(k / 16), "k = " @ k);
+end_item();
+
+begin_item("EXP_ANCHOR_FIX", "fx6", 12);
+doc("`e^(j/16)` for `j` in `0..12`, rounded down to a multiple of 2^-382.");
+for j from 0 to 11 do emit_fx6(exp(j / 16), "j = " @ j);
+end_item();
+
+begin_value("INV_LN2_FIX", "fx6");
+doc("`1/ln(2)`, rounded down to a multiple of 2^-382.");
+emit_fx6(1 / log(2), "1/ln(2)");
+end_item();
+
+begin_value("LN2_FIX", "fx6");
+doc("`ln(2)`, rounded down to a multiple of 2^-382.");
+emit_fx6(log(2), "ln(2)");
+end_item();
+
+begin_value("LOG2_10_FIX", "fx6");
+doc("`log2(10)`, rounded down to a multiple of 2^-382.");
+emit_fx6(log2(10), "log2(10)");
+end_item();
+
+begin_value("LOG10_2_FIX", "fx6");
+doc("`log10(2)`, rounded down to a multiple of 2^-382.");
+emit_fx6(log10(2), "log10(2)");
+end_item();
+
+begin_item("ATAN_FIX", "fx6", 17);
+doc("`atan(k/16)` for `k` in `0..=16`, rounded down to a multiple of 2^-382.");
+for k from 0 to 16 do emit_fx6(atan(k / 16), "k = " @ k);
+end_item();
+
+begin_value("PI_FIX", "fx6");
+doc("`pi`, rounded down to a multiple of 2^-382.");
+emit_fx6(pi, "pi");
+end_item();
+
+begin_value("HALF_PI_FIX", "fx6");
+doc("`pi/2`, rounded down to a multiple of 2^-382.");
+emit_fx6(pi / 2, "pi/2");
+end_item();
+
+begin_value("INV_PI_FIX", "fx6");
+doc("`1/pi`, rounded down to a multiple of 2^-382.");
+emit_fx6(1 / pi, "1/pi");
+end_item();
+
+quit;

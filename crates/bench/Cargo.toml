@@ -1,0 +1,12 @@
+[package]
+name = "crmath-bench"
+description = "Throughput and latency of crmath against std and the libm crate."
+version = "0.0.0"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+crmath = { path = "../crmath" }
+libm = "0.2.16"

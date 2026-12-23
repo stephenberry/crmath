@@ -1,0 +1,23 @@
+# Output digests of crmath's functions; see crates/digest.
+# Regenerate with `cargo run --release -p crmath-digest -- --write [--sample]`
+# only after the change behind them has been verified against MPFR.
+f32::atan2 all d7472882b3e08dde
+f32::atan2 sample f46a498ac14621df
+f32::atan2_const all d7472882b3e08dde
+f32::atan2_const sample f46a498ac14621df
+f32::atan2_pi all a0379b5733bcee78
+f32::atan2_pi sample 421f78775d339b3f
+f32::atan2_pi_const all a0379b5733bcee78
+f32::atan2_pi_const sample 421f78775d339b3f
+f32::hypot all 14199a211881e618
+f32::hypot sample 39e322495d60627e
+f32::hypot_const all 14199a211881e618
+f32::hypot_const sample 39e322495d60627e
+f32::pow all 60ef2a904c9be8ce
+f32::pow sample eca30e3bb1c81da7
+f32::pow_const all 60ef2a904c9be8ce
+f32::pow_const sample eca30e3bb1c81da7
+f32::powi all 6fb654dd889a4299
+f32::powi sample 2e4ed911152b2b0f
+f32::powi_const all 6fb654dd889a4299
+f32::powi_const sample 2e4ed911152b2b0f

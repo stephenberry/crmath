@@ -1,0 +1,11 @@
+[package]
+name = "crmath-digest"
+description = "Hashes crmath's outputs over every f32 input (and a corpus of input pairs), to compare targets and backends without MPFR."
+version = "0.0.0"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+crmath = { path = "../crmath" }

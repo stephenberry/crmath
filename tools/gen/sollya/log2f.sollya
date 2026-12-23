@@ -1,0 +1,48 @@
+// Tables and polynomials for crmath::f32::log2.
+//
+// With the reduction of logtab.sollya, log2(x) = E + L[i] + log2(1 + z),
+// where L[i] = -log2(R[i]), minus 1 for i >= SPLIT, so |L[i]| <= 1/2.
+
+execute("common.sollya");
+
+execute("logtab.sollya");
+
+print("scalar", "SPLIT", "usize", split);
+print("doc", "Indices at or above this one use `E = e + 1` (`1 + SPLIT/128` is just below `sqrt(2)`).");
+
+begin_item("R", "f64", n);
+doc("`R[i] ~ 1/(1 + (i + 1/2)/128)` on a 2^-24 grid, with `R[0] = 1` and `R[127] = 1/2`.");
+doc("`m * R[i]` is exact in binary64 (at most 24 + 25 significant bits), and `z = m * R[i] - 1`");
+doc("lies in `[" @ zmin @ ", " @ zmax @ "]`.");
+for i from 0 to n - 1 do emit_d(rtab(i), "i = " @ i);
+end_item();
+
+begin_item("L", "dd", n);
+doc("`-log2(R[i])`, minus 1 for `i >= SPLIT`, as a double-double `(hi, lo)`.");
+for i from 0 to n - 1 do {
+  if (i < split) then emit_dd(-log2(rtab(i)), "i = " @ i)
+  else emit_dd(-log2(rtab(i)) - 1, "i = " @ i);
+};
+end_item();
+
+// Fast path: c1 z + ... + c6 z^6 ~ log2(1 + z).
+pf = fpminimax(log2(1 + x), [|1, 2, 3, 4, 5, 6|], [|D...|], I, relative, floating);
+begin_item("P_FAST", "f64", 6);
+doc("Coefficients `c1..=c6` of `c1 z + ... + c6 z^6 ~ log2(1 + z)` on the range of `z`.");
+doc("Relative error at most 2^" @ err_log2(pf, log2(1 + x), I) @ " (Sollya `supnorm`).");
+for i from 1 to 6 do emit_d(coeff(pf, i), "c" @ i);
+end_item();
+
+// Accurate path: c1 z + ... + c11 z^11, c1..c4 double-double.
+pa = fpminimax(log2(1 + x), [|1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11|], [|DD, DD, DD, DD, D...|], I, relative, floating);
+begin_item("P_ACC_DD", "dd", 4);
+doc("Coefficients `c1..=c4` of `c1 z + ... + c11 z^11 ~ log2(1 + z)` on the range of `z`, as");
+doc("double-doubles. Relative error at most 2^" @ err_log2(pa, log2(1 + x), I) @ " (Sollya `supnorm`).");
+for i from 1 to 4 do emit_dd(coeff(pa, i), "c" @ i);
+end_item();
+begin_item("P_ACC", "f64", 7);
+doc("Coefficients `c5..=c11` of the accurate polynomial, see [`P_ACC_DD`].");
+for i from 5 to 11 do emit_d(coeff(pa, i), "c" @ i);
+end_item();
+
+quit;

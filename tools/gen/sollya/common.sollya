@@ -1,0 +1,118 @@
+// Shared helpers for crmath's table and polynomial generators.
+//
+// Every generator prints a line-oriented record stream on stdout that
+// `crmath-gen` turns into Rust source:
+//
+//   item <name> <f64|dd|u64|u8|fx6|f64[n]> <count> starts an array constant
+//   value <name> <f64|dd|fx6>        starts a single constant (one element)
+//   scalar <name> <type> <value>     a scalar constant
+//   doc <text>                       a doc-comment line for the item or scalar
+//                                    it follows
+//   <bits> [<bits>] # <label>        one element: f64 bit patterns, or a u64
+//                                    or u8, in decimal, or six u64 limbs of
+//                                    an fx6 fixed-point value
+//   end                              closes the item or value
+//
+// Every script ends with `quit;`, so Sollya exits with status 0.
+//
+// All values are exact: a double is printed as its integer bit pattern, so no
+// decimal conversion sits between Sollya and the generated source.
+
+prec = 400!;
+display = decimal!;
+verbosity = 0!;
+
+// The IEEE binary64 bit pattern of the double `d`, as an integer. Parameters
+// avoid the name `x`, which the generators bind as Sollya's free variable.
+procedure dbits(d) {
+  var s, a, m, e, n, ub, frac, r;
+  r = 0;
+  if (d != round(d, D, RN)) then {
+    print("error: dbits of a value that is not a double:", d);
+    r = error;
+  } else if (d != 0) then {
+    s = 0;
+    a = d;
+    if (d < 0) then {
+      s = 1;
+      a = -d;
+    };
+    m = mantissa(a);
+    e = exponent(a);
+    n = precision(m);
+    ub = e + n - 1;
+    if (ub < -1022) then {
+      print("error: subnormal doubles are not supported by dbits:", d);
+      r = error;
+    } else {
+      frac = m * 2^(53 - n) - 2^52;
+      r = s * 2^63 + (ub + 1023) * 2^52 + frac;
+    };
+  };
+  return r;
+};
+
+procedure begin_item(name, kind, count) {
+  print("item", name, kind, count);
+};
+
+procedure begin_value(name, kind) {
+  print("value", name, kind);
+};
+
+procedure doc(text) {
+  print("doc", text);
+};
+
+procedure end_item() {
+  print("end");
+};
+
+// One double element.
+procedure emit_d(d, label) {
+  print(dbits(d), "#", label);
+};
+
+// One fx6 element: c in [0, 4) rounded down to a multiple of 2^-382, as six
+// u64 limbs, least significant first. Evaluated at 600 bits, so the floor is
+// exact for any c not within 2^-200 of a multiple of 2^-382.
+procedure emit_fx6(c, label) {
+  var n, i, line, limb, oldprec;
+  oldprec = prec;
+  prec = 600!;
+  if (c < 0 || c >= 4) then print("error: fx6 out of range:", c)
+  else {
+    n = floor(c * 2^382);
+    line = "";
+    for i from 0 to 5 do {
+      limb = n - 2^64 * floor(n / 2^64);
+      line = line @ limb @ " ";
+      n = floor(n / 2^64);
+    };
+    print(line @ "#", label);
+  };
+  prec = oldprec!;
+};
+
+// One u64 or u8 element, an integer in [0, 2^64) (the driver checks a u8's
+// range).
+procedure emit_u(n, label) {
+  if (n != floor(n) || n < 0 || n >= 2^64) then print("error: not a u64:", n)
+  else print(n, "#", label);
+};
+
+// One double-double element: hi = RN(v), lo = RN(v - hi).
+procedure emit_dd(v, label) {
+  var hi, lo;
+  hi = round(v, D, RN);
+  lo = round(v - hi, D, RN);
+  print(dbits(hi), dbits(lo), "#", label);
+};
+
+// log2 of the rigorous relative error bound of `p` against `f` on `dom`,
+// rounded up to two decimals, for the generated documentation.
+procedure err_log2(p, f, dom) {
+  var e;
+  e = supnorm(p, f, dom, relative, 2^-20);
+  return ceil(log2(sup(e)) * 100) / 100;
+};

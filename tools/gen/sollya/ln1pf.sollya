@@ -1,0 +1,36 @@
+// Polynomials for crmath::f32::ln_1p.
+//
+// ln_1p forms u = 1 + x in binary64 and reduces it like ln (logtab.sollya, with
+// ln's L and SCALE): ln(1 + x) = E * ln 2 + L[i] + ln(1 + z). Its significand
+// can carry up to 52 fraction bits, not 23, so z can come within 2^-23 R[i] of
+// the top of each subinterval, slightly past ln's range; these polynomials
+// cover that wider range.
+
+execute("common.sollya");
+execute("logtab.sollya");
+
+zmax = 0;
+for i from 0 to n - 1 do zmax = max(zmax, (1 + (i + 1)/n) * rtab(i) - 1);
+I = [zmin; zmax];
+
+// Fast path: c1 z + ... + c6 z^6 ~ log(1 + z).
+pf = fpminimax(log(1 + x), [|1, 2, 3, 4, 5, 6|], [|D...|], I, relative, floating);
+begin_item("P_FAST", "f64", 6);
+doc("Coefficients `c1..=c6` of `c1 z + ... + c6 z^6 ~ ln(1 + z)` on the range of `z`.");
+doc("Relative error at most 2^" @ err_log2(pf, log(1 + x), I) @ " (Sollya `supnorm`).");
+for i from 1 to 6 do emit_d(coeff(pf, i), "c" @ i);
+end_item();
+
+// Accurate path: c1 z + ... + c11 z^11, c1..c4 double-double.
+pa = fpminimax(log(1 + x), [|1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11|], [|DD, DD, DD, DD, D...|], I, relative, floating);
+begin_item("P_ACC_DD", "dd", 4);
+doc("Coefficients `c1..=c4` of `c1 z + ... + c11 z^11 ~ ln(1 + z)` on the range of `z`, as");
+doc("double-doubles. Relative error at most 2^" @ err_log2(pa, log(1 + x), I) @ " (Sollya `supnorm`).");
+for i from 1 to 4 do emit_dd(coeff(pa, i), "c" @ i);
+end_item();
+begin_item("P_ACC", "f64", 7);
+doc("Coefficients `c5..=c11` of the accurate polynomial, see [`P_ACC_DD`].");
+for i from 5 to 11 do emit_d(coeff(pa, i), "c" @ i);
+end_item();
+
+quit;

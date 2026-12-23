@@ -1,0 +1,36 @@
+// Tables and polynomials for crmath::f32::exp2.
+//
+// exp2(x) = 2^e * 2^(i/64) * 2^z with k = round(64 x), e = k >> 6,
+// i = k & 63, and z = x - k/64, so |z| <= 1/128.
+
+execute("common.sollya");
+
+I = [-1/128; 1/128];
+
+begin_item("T", "dd", 64);
+doc("`2^(i/64)` for `i` in `0..64`, as a double-double `(hi, lo)`: `hi` is the value");
+doc("rounded to nearest and `lo` the remainder rounded to nearest.");
+for i from 0 to 63 do emit_dd(2^(i/64), "2^(" @ i @ "/64)");
+end_item();
+
+// Fast path: 1 + c1 z + ... + c4 z^4.
+pf = fpminimax(2^x, 4, [|1, D...|], I, relative, floating);
+begin_item("P_FAST", "f64", 4);
+doc("Coefficients `c1..=c4` of `1 + c1 z + ... + c4 z^4 ~ 2^z` on `[-1/128, 1/128]`.");
+doc("Relative error at most 2^" @ err_log2(pf, 2^x, I) @ " (Sollya `supnorm`).");
+for i from 1 to 4 do emit_d(coeff(pf, i), "c" @ i);
+end_item();
+
+// Accurate path: 1 + c1 z + ... + c8 z^8, c1..c3 double-double.
+pa = fpminimax(2^x, 8, [|1, DD, DD, DD, D...|], I, relative, floating);
+begin_item("P_ACC_DD", "dd", 3);
+doc("Coefficients `c1..=c3` of `1 + c1 z + ... + c8 z^8 ~ 2^z` on `[-1/128, 1/128]`, as");
+doc("double-doubles. Relative error at most 2^" @ err_log2(pa, 2^x, I) @ " (Sollya `supnorm`).");
+for i from 1 to 3 do emit_dd(coeff(pa, i), "c" @ i);
+end_item();
+begin_item("P_ACC", "f64", 5);
+doc("Coefficients `c4..=c8` of the accurate polynomial, see [`P_ACC_DD`].");
+for i from 4 to 8 do emit_d(coeff(pa, i), "c" @ i);
+end_item();
+
+quit;

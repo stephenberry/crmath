@@ -1,0 +1,93 @@
+// The two-level reduction shared by crmath's f64 logarithms (log2, ln,
+// log10).
+//
+// x = 2^e * m with m in [1, 2). Two table lookups reduce m to 1 + z with z
+// tiny, using factors with few significant bits, so that every product
+// stays exact in binary64:
+//
+// 1. i1 = round(64 (m - 1)), in 0..=64, picks R1[i1] ~ 1/m, a multiple of
+//    2^-9. Then u = m R1[i1] lies within about 2^-7 of 1.
+// 2. i2 = round(4096 (RN(u) - 1)) picks R2[i2] ~ 1/u, a multiple of 2^-14.
+//    R = R1[i1] R2[i2] has at most 24 significant bits, so it is exact, and
+//    so are m R split into two products, and z = m R - 1 as a double-double.
+//
+// For i1 >= split (m above about sqrt(2)), the exponent is taken as e + 1 and
+// the tables' logarithms carry the -1 (or -log_b 2), which keeps them small
+// and makes R1[64] = 1/2 give a zero entry, so for x just below 1 the integer
+// part cancels exactly. Defines split, r1(i), r2(j), the range jmin..jmax of
+// the second index, the range I = [zmin, zmax] of z, and emit_rl, which
+// splits a table logarithm into a high part on the grid 2^-42 and the
+// remainder rounded to nearest.
+
+split = 27;  // 1 + 26.5/64 = 1.4140625, just below sqrt(2)
+
+procedure r1(i) {
+  var r;
+  if (i == 0) then r = 1
+  else if (i == 64) then r = 1/2
+  else r = nearestint(2^9 / (1 + i/64)) / 2^9;
+  return r;
+};
+
+procedure r2(j) {
+  var r;
+  if (j == 0) then r = 1
+  else r = nearestint(2^14 / (1 + j/4096)) / 2^14;
+  return r;
+};
+
+// The range of u = m R1 over every m in each cell of the first index.
+umin = 1;
+umax = 1;
+for i from 0 to 64 do {
+  lo = max(1, 1 + (i - 1/2)/64);
+  hi = min(2 - 2^-52, 1 + (i + 1/2)/64 - 2^-52);
+  umin = min(umin, lo * r1(i));
+  umax = max(umax, hi * r1(i));
+};
+// RN(u) is within 2^-53 of u, and i2 rounds 4096 (RN(u) - 1) to nearest.
+delta = 2^-53;
+jmin = nearestint(4096 * (umin - delta - 1)) - 1;
+jmax = nearestint(4096 * (umax + delta - 1)) + 1;
+// Keep only indices that can occur.
+while (1 + (jmin + 1/2)/4096 < umin - delta) do jmin = jmin + 1;
+while (1 + (jmax - 1/2)/4096 > umax + delta) do jmax = jmax - 1;
+
+// The range of z = u R2 - 1 over every u within d of a value that selects
+// each i2, and within e of the range of u.
+procedure zrange(d, e) {
+  var lo, hi, zlo, zhi, j;
+  zlo = 0;
+  zhi = 0;
+  for j from jmin to jmax do {
+    lo = max(umin - e, 1 + (j - 1/2)/4096 - d);
+    hi = min(umax + e, 1 + (j + 1/2)/4096 + d);
+    zlo = min(zlo, lo * r2(j) - 1);
+    zhi = max(zhi, hi * r2(j) - 1);
+  };
+  return [zlo; zhi];
+};
+I = zrange(delta, 0);
+zmin = inf(I);
+zmax = sup(I);
+// ln_1p reduces RN(1 + x) and adds the remainder to z: its u lies within
+// 2^-53 u < 2^-52 of the u that selected i2.
+I1P = zrange(2^-52, 2^-52);
+
+// One table entry: (R, L.hi, L.lo), with L.hi on the grid 2^-42, so that
+// E C.hi + L1.hi + L2.hi is exact for |E| <= 1075 < 2^11 and a constant C.hi
+// on the same grid, and the remainder L.lo rounded to nearest.
+procedure emit_rl(r, l, label) {
+  var lh, ll;
+  lh = nearestint(l * 2^42) / 2^42;
+  ll = round(l - lh, D, RN);
+  print(dbits(r), dbits(lh), dbits(ll), "#", label);
+};
+
+// One table entry without R: (L.hi, L.lo), split like emit_rl.
+procedure emit_l(l, label) {
+  var lh, ll;
+  lh = nearestint(l * 2^42) / 2^42;
+  ll = round(l - lh, D, RN);
+  print(dbits(lh), dbits(ll), "#", label);
+};

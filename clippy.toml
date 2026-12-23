@@ -1,0 +1,27 @@
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+
+# Results must not depend on the target's byte order. Bits are read with
+# `to_bits`/`from_bits`, which act on values, and bytes, where needed (the
+# digests), with an explicit `to_le_bytes`. Native-endian conversions and
+# `transmute` would make results depend on the target, so they are banned.
+disallowed-methods = [
+    { path = "f32::to_ne_bytes", reason = "byte-order dependent; use to_bits or to_le_bytes" },
+    { path = "f32::from_ne_bytes", reason = "byte-order dependent; use from_bits or from_le_bytes" },
+    { path = "f64::to_ne_bytes", reason = "byte-order dependent; use to_bits or to_le_bytes" },
+    { path = "f64::from_ne_bytes", reason = "byte-order dependent; use from_bits or from_le_bytes" },
+    { path = "u16::to_ne_bytes", reason = "byte-order dependent; use to_le_bytes" },
+    { path = "u16::from_ne_bytes", reason = "byte-order dependent; use from_le_bytes" },
+    { path = "u32::to_ne_bytes", reason = "byte-order dependent; use to_le_bytes" },
+    { path = "u32::from_ne_bytes", reason = "byte-order dependent; use from_le_bytes" },
+    { path = "u64::to_ne_bytes", reason = "byte-order dependent; use to_le_bytes" },
+    { path = "u64::from_ne_bytes", reason = "byte-order dependent; use from_le_bytes" },
+    { path = "u128::to_ne_bytes", reason = "byte-order dependent; use to_le_bytes" },
+    { path = "u128::from_ne_bytes", reason = "byte-order dependent; use from_le_bytes" },
+    { path = "i32::to_ne_bytes", reason = "byte-order dependent; use to_le_bytes" },
+    { path = "i32::from_ne_bytes", reason = "byte-order dependent; use from_le_bytes" },
+    { path = "i64::to_ne_bytes", reason = "byte-order dependent; use to_le_bytes" },
+    { path = "i64::from_ne_bytes", reason = "byte-order dependent; use from_le_bytes" },
+    { path = "core::mem::transmute", reason = "reinterprets memory, so it depends on byte order; use to_bits/from_bits" },
+]
